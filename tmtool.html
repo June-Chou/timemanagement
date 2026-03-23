@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Time Management System V16.4 - Filter Layout UI</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/element-plus"></script>
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar-scheduler@6.1.10/index.global.min.js"></script>
+    <script src="https://unpkg.com/echarts/dist/echarts.min.js"></script>
+    <style>
+        :root { 
+            --pending: #A6B0C3; --processing: #3B82F6; --completed: #10B981; --delayed: #EF4444;     
+            --bg-color: #F3F4F6; --card-bg: #FFFFFF;
+        }
+        
+        body { margin: 0; background: var(--bg-color); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1f2937; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+
+        .app-wrapper { display: flex; height: 100vh; overflow: hidden; position: relative; }
+        
+        .sidebar { width: 380px; background: var(--card-bg); border-right: 1px solid #E5E7EB; flex-shrink: 0; transition: width 0.3s; z-index: 10; display: flex; flex-direction: column; }
+        .sidebar.collapsed { width: 0; border-right: none; }
+        .sidebar-inner { width: 380px; display: flex; flex-direction: column; height: 100%; transition: opacity 0.2s; opacity: 1; }
+        .sidebar.collapsed .sidebar-inner { opacity: 0; pointer-events: none; }
+        
+        .sidebar-header { padding: 20px 20px 16px 20px; border-bottom: 1px solid #F3F4F6; }
+        
+        .btn-create-task { width: 100%; height: 44px; font-size: 15px; font-weight: 600; border-radius: 8px; box-shadow: 0 4px 10px rgba(59, 130, 246, 0.25); transition: all 0.2s; margin-bottom: 16px; }
+        .btn-create-task:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(59, 130, 246, 0.35); }
+        
+        .batch-bar { padding: 12px 20px; background: #EFF6FF; border-bottom: 1px solid #BFDBFE; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #1E3A8A; }
+        .filter-area { padding: 16px 20px; background: #F9FAFB; border-bottom: 1px solid #E5E7EB; display: flex; flex-direction: column; gap: 14px; }
+        .task-list { flex: 1; overflow-y: auto; padding: 16px 20px; background: #F9FAFB; }
+
+        .task-card { 
+            background: var(--card-bg); border: 1px solid #E5E7EB; padding: 16px; margin-bottom: 14px; 
+            border-radius: 10px; cursor: pointer; transition: all 0.2s; position: relative; display: flex; align-items: flex-start; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .task-card:hover { transform: translateY(-2px); box-shadow: 0 8px 15px rgba(0,0,0,0.08); border-color: #D1D5DB; }
+        .card-content { flex: 1; min-width: 0; }
+        
+        .border-pending { border-left: 5px solid var(--pending); }
+        .border-processing { border-left: 5px solid var(--processing); }
+        .border-completed { border-left: 5px solid var(--completed); }
+        .border-delayed { border-left: 5px solid var(--delayed); }
+        
+        .task-title { font-weight: 600; font-size: 15px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; color: #111827; }
+        .epic-tag { font-size: 11px; color: #6B7280; background: #F3F4F6; padding: 3px 8px; border-radius: 4px; display: inline-block; border: 1px solid #E5E7EB; font-weight: 500;}
+        .product-tag { font-size: 11px; color: #1E40AF; background: #DBEAFE; padding: 3px 8px; border-radius: 4px; display: inline-block; border: 1px solid #BFDBFE; font-weight: 500;}
+        .meta-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #6B7280; }
+        .drag-hint { font-size: 12px; color: var(--processing); background: #EFF6FF; border: 1px dashed #BFDBFE; padding: 4px 8px; border-radius: 6px; display: inline-block; font-weight: 500;}
+        
+        .main-view { flex: 1; display: flex; flex-direction: column; padding: 20px; position: relative; min-width: 0; }
+        
+        .sidebar-toggle {
+            position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+            background: var(--card-bg); border: 1px solid #E5E7EB; border-left: none;
+            padding: 16px 4px; border-radius: 0 8px 8px 0; cursor: pointer; z-index: 50; color: #6B7280; display: flex; align-items: center;
+        }
+        .sidebar-toggle:hover { background: #F3F4F6; color: #111827; }
+
+        .view-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: var(--card-bg); padding: 12px 20px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .header-tools { display: flex; align-items: center; gap: 16px; }
+
+        #calendar { flex: 1; background: var(--card-bg); border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.02), 0 1px 3px rgba(0,0,0,0.05); padding: 20px; overflow-x: hidden; }
+        
+        .fc .fc-toolbar-title { font-size: 1.25em; font-weight: 600; color: #1F2937; }
+        .fc .fc-button-primary { background-color: var(--card-bg); color: #374151; border-color: #D1D5DB; text-transform: capitalize; }
+        .fc .fc-button-primary:hover { background-color: #F3F4F6; color: #111827; border-color: #9CA3AF; }
+        .fc .fc-button-primary:not(:disabled).fc-button-active { background-color: var(--processing); color: #FFF; border-color: var(--processing); }
+        .fc-theme-standard th { border-color: #E5E7EB; padding: 8px 0; background: #F9FAFB; font-weight: 500; color: #4B5563; }
+        .fc-theme-standard td, .fc-theme-standard th { border-color: #F3F4F6; }
+        .fc-event { border: none !important; cursor: pointer; border-radius: 6px; font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,0.1); transition: opacity 0.2s;}
+        .fc-daygrid-event { padding: 4px 6px; }
+        .fc-multimonth-daygrid .fc-event { padding: 1px 4px; font-size: 10px; }
+        .fc-event:hover { opacity: 0.9; }
+        .fc-license-message { display: none !important; pointer-events: none; }
+
+        #fc-tooltip {
+            position: fixed; display: none; background: rgba(17, 24, 39, 0.95); color: #F9FAFB;
+            padding: 12px; border-radius: 8px; font-size: 12px; max-width: 280px; min-width: 150px;
+            pointer-events: none; z-index: 99999; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2), 0 4px 6px -2px rgba(0,0,0,0.1);
+            line-height: 1.4; overflow-wrap: break-word; backdrop-filter: blur(4px);
+            text-align: left; 
+        }
+
+        .el-button { border-radius: 6px; }
+        .el-input__wrapper, .el-select .el-input__wrapper { border-radius: 6px; box-shadow: 0 0 0 1px #E5E7EB inset; }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="app-wrapper">
+        <aside class="sidebar" :class="{ 'collapsed': isSidebarCollapsed }">
+            <div class="sidebar-inner">
+                <div class="sidebar-header">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                        <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: #111827;">Task Board</h2>
+                        <el-button size="small" @click="toggleBatchMode" plain>{{ isBatchMode ? 'Cancel Batch' : 'Batch Actions' }}</el-button>
+                    </div>
+                    <el-button type="primary" color="#3B82F6" class="btn-create-task" @click="openCreateForm">
+                        <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.5" fill="none" style="margin-right: 6px;"><path d="M12 5v14M5 12h14"/></svg>
+                        Create New Task
+                    </el-button>
+                    <el-input v-model="searchQuery" placeholder="Search tasks, epics or remarks..." clearable></el-input>
+                </div>
+
+                <div v-if="isBatchMode" class="batch-bar">
+                    <span>Selected: <b style="background:#DBEAFE; padding:2px 6px; border-radius:4px;">{{ selectedIds.length }}</b></span>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <el-button type="primary" link size="small" @click="selectAll">Select All</el-button>
+                        <el-button type="danger" size="small" :disabled="!selectedIds.length" @click="batchDelete">Delete</el-button>
+                    </div>
+                </div>
+                
+                <div class="filter-area">
+                    <el-row :gutter="12">
+                        <el-col :span="13">
+                            <div style="font-size: 12px; color: #6B7280; margin-bottom: 6px; font-weight: 600;">Status</div>
+                            <el-select v-model="filterStatus" size="default" style="width: 100%;">
+                                <el-option label="All" value="all"></el-option>
+                                <el-option label="Unscheduled" value="unscheduled"></el-option>
+                                <el-option label="Scheduled" value="scheduled"></el-option>
+                                <el-option label="Pending" value="pending"></el-option>
+                                <el-option label="Processing" value="processing"></el-option>
+                                <el-option label="Completed" value="completed"></el-option>
+                                <el-option label="Delayed" value="delayed"></el-option>
+                            </el-select>
+                        </el-col>
+                        <el-col :span="11">
+                            <div style="font-size: 12px; color: #6B7280; margin-bottom: 6px; font-weight: 600;">Priority</div>
+                            <el-select v-model="filterPriority" size="default" style="width: 100%;">
+                                <el-option label="All" value="all"></el-option>
+                                <el-option label="P0-Highest" value="P0"></el-option>
+                                <el-option label="P1-High" value="P1"></el-option>
+                                <el-option label="P2-Medium" value="P2"></el-option>
+                                <el-option label="P3-Low" value="P3"></el-option>
+                            </el-select>
+                        </el-col>
+                    </el-row>
+                    <el-row>
+                        <el-col :span="24">
+                            <div style="font-size: 12px; color: #6B7280; margin-bottom: 6px; font-weight: 600;">Product</div>
+                            <el-select v-model="filterProduct" size="default" style="width: 100%;" clearable>
+                                <el-option label="All" value="all"></el-option>
+                                <el-option v-for="p in uniqueProducts" :key="p" :label="p" :value="p"></el-option>
+                            </el-select>
+                        </el-col>
+                    </el-row>
+                </div>
+
+                <div id="external-events" class="task-list">
+                    <div v-for="t in filteredTasks" :key="t.id" 
+                         class="task-card" :class="['border-' + t.status, !t.start ? 'drag-item' : '']"
+                         :data-event="JSON.stringify({id: t.id, title: t.name, duration: {days: t.duration}})"
+                         @click="handleCardClick(t)">
+                        
+                        <el-checkbox v-if="isBatchMode" :model-value="selectedIds.includes(t.id)" @change="toggleSelect(t.id)" @click.stop></el-checkbox>
+
+                        <div class="card-content">
+                            <div class="task-title">
+                                <span>{{ t.name }}</span>
+                                <el-tag size="small" :type="getPriorityColor(t.priority)" effect="dark" round>{{ t.priority }}</el-tag>
+                            </div>
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+                                <div v-if="t.epic" class="epic-tag">{{ t.epicIcon || '💎' }} {{ t.epic }}</div>
+                                <div v-if="t.product" class="product-tag">{{ t.product }}</div>
+                            </div>
+                            
+                            <div class="task-meta">
+                                <div v-if="!t.start" style="margin-bottom: 4px;">
+                                    <span class="drag-hint">⇋ Drag to Calendar</span>
+                                </div>
+                                <div v-else class="meta-row" style="margin-bottom: 4px;">
+                                    <span>🗓️ <strong style="color:#374151">{{ formatShortDate(t.start) }} - {{ formatShortDate(t.end) }}</strong></span>
+                                    <span :style="{color: getStatusColorHex(t.status), fontWeight: 600}">{{ statusMap[t.status] }}</span>
+                                </div>
+                                <div class="meta-row">
+                                    <span style="display:flex; gap:8px;">
+                                        <span>Est: <strong>{{ t.duration }}</strong>d</span>
+                                        <span v-if="t.start" style="color:var(--processing);">| Act: <strong>{{ t.actualDuration }}</strong>d</span>
+                                    </span>
+                                    <span>👤 {{ t.owner }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <el-empty v-if="filteredTasks.length === 0" description="No matching tasks found"></el-empty>
+                </div>
+            </div>
+        </aside>
+
+        <main class="main-view">
+            <div class="sidebar-toggle" @click="isSidebarCollapsed = !isSidebarCollapsed">
+                <svg v-if="isSidebarCollapsed" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M9 18l6-6-6-6"/></svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M15 18l-6-6 6-6"/></svg>
+            </div>
+
+            <div class="view-header">
+                <div class="header-tools">
+                    <el-radio-group v-model="calendarView" @change="switchCalendarView" size="default">
+                        <el-radio-button label="yearTimeline">Year</el-radio-button>
+                        <el-radio-button label="dayGridMonth">Month</el-radio-button>
+                        <el-radio-button label="dayGridWeek">Week</el-radio-button>
+                    </el-radio-group>
+                    <el-switch v-model="groupByEpic" active-text="Group by Epic" inactive-text="Show Tasks" @change="renderEvents"></el-switch>
+                </div>
+                
+                <div class="header-tools">
+                    <el-date-picker v-model="quickJumpDate" type="date" placeholder="Jump to Date" size="default" style="width: 140px;" @change="handleQuickJump" value-format="YYYY-MM-DD"></el-date-picker>
+
+                    <el-button type="success" color="#10B981" @click="drawerVisible = true" style="font-weight: 500;">
+                        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 6px;"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M16 18h6M19 15v6"/></svg>
+                        Dashboard & Data
+                    </el-button>
+                </div>
+            </div>
+            <div id="calendar"></div>
+            <div id="fc-tooltip"></div>
+        </main>
+    </div>
+
+    <el-dialog v-model="dialogVisible" :title="isEditMode ? 'Task Details' : 'Create New Task'" width="580px">
+        <el-form :model="form" label-width="95px" label-position="left">
+            <el-form-item label="Task Name" required><el-input v-model="form.name" placeholder="Enter task objective..."></el-input></el-form-item>
+            
+            <el-form-item label="Epic">
+                <div style="display: flex; gap: 8px; width: 100%;">
+                    <el-select v-model="form.epicIcon" style="width: 85px;" placeholder="Icon">
+                        <el-option v-for="icon in epicIconsList" :key="icon" :label="icon" :value="icon"><span style="font-size: 16px;">{{ icon }}</span></el-option>
+                    </el-select>
+                    <el-autocomplete v-model="form.epic" :fetch-suggestions="querySearchEpics" @select="handleEpicSelect" placeholder="Type or select existing Epic..." clearable style="flex: 1;"></el-autocomplete>
+                </div>
+            </el-form-item>
+
+            <el-form-item label="Product">
+                <el-autocomplete
+                    v-model="form.product"
+                    :fetch-suggestions="querySearchProducts"
+                    placeholder="Type or select existing Product..."
+                    clearable
+                    style="width: 100%;">
+                </el-autocomplete>
+            </el-form-item>
+            
+            <el-row :gutter="20">
+                <el-col :span="12">
+                    <el-form-item label="Priority">
+                        <el-select v-model="form.priority" style="width: 100%;">
+                            <el-option label="P0-Highest" value="P0"></el-option><el-option label="P1-High" value="P1"></el-option>
+                            <el-option label="P2-Medium" value="P2"></el-option><el-option label="P3-Low" value="P3"></el-option>
+                        </el-select>
+                    </el-form-item>
+                </el-col>
+                <el-col :span="12"><el-form-item label="Assignee"><el-input v-model="form.owner"></el-input></el-form-item></el-col>
+            </el-row>
+            
+            <el-divider border-style="dashed">Scheduling</el-divider>
+            
+            <el-row :gutter="20">
+                <el-col :span="12"><el-form-item label="Start Date"><el-date-picker v-model="form.start" type="date" placeholder="Unscheduled" value-format="YYYY-MM-DD" style="width: 100%;"></el-date-picker></el-form-item></el-col>
+                <el-col :span="12"><el-form-item label="End Date"><el-date-picker v-model="form.end" type="date" placeholder="Unscheduled" value-format="YYYY-MM-DD" style="width: 100%;"></el-date-picker></el-form-item></el-col>
+            </el-row>
+
+            <el-row :gutter="20">
+                <el-col :span="12"><el-form-item label="Est. Days"><el-input-number v-model="form.duration" :min="1" style="width: 100%;"></el-input-number></el-form-item></el-col>
+                <el-col :span="12" v-if="isEditMode && form.start"><el-form-item label="Act. Days"><el-input :value="(form.actualDuration !== null ? form.actualDuration : '-') + ' Days'" disabled></el-input></el-form-item></el-col>
+            </el-row>
+            <el-form-item label="Remarks"><el-input type="textarea" v-model="form.remark" :rows="3" placeholder="Acceptance criteria..."></el-input></el-form-item>
+            
+            <div v-if="isEditMode" style="background: #F9FAFB; padding: 16px; border-radius: 8px; margin-top: 10px; border: 1px solid #E5E7EB;">
+                <div style="margin-bottom: 12px; font-size: 14px; display: flex; align-items: center; gap: 8px;">
+                    Current Status: <span :style="{ background: getStatusColorHex(form.status), color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold' }">{{ statusMap[form.status] }}</span> 
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <el-button v-if="form.status !== 'completed'" type="success" color="#10B981" @click="markAs(form.id, 'completed')">✓ Mark Completed</el-button>
+                    <el-button v-if="form.status === 'completed'" type="warning" @click="markAs(form.id, 'pending')">↺ Undo Complete</el-button>
+                    <el-button v-if="form.start" type="info" @click="unassignTask(form.id)">✕ Unschedule</el-button>
+                    <div style="flex: 1;"></div>
+                    <el-button type="danger" plain @click="deleteTask(form.id)">Delete</el-button>
+                </div>
+            </div>
+        </el-form>
+        <template #footer>
+            <el-button @click="dialogVisible = false">Cancel</el-button>
+            <el-button type="primary" color="#3B82F6" @click="saveTask">Save Changes</el-button>
+        </template>
+    </el-dialog>
+
+    <el-drawer v-model="drawerVisible" size="450px" :with-header="false">
+        <div style="padding: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+                <h2 style="margin: 0; font-size: 20px;">📊 Dashboard & Reports</h2>
+                <el-button @click="drawerVisible = false" circle size="small">✕</el-button>
+            </div>
+
+            <div style="margin-bottom: 24px; padding: 16px; background: #F9FAFB; border-radius: 10px; border: 1px solid #E5E7EB;">
+                <div style="font-size: 13px; font-weight: 600; margin-bottom: 10px;">Filter by Month:</div>
+                <el-date-picker v-model="statMonth" type="month" placeholder="All-time (Click to filter)" style="width: 100%;" clearable></el-date-picker>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 style="margin: 0; color: #111827; font-size: 15px; white-space: nowrap;">Data Ops</h3>
+                <div style="display: flex; gap: 8px;">
+                    <input type="file" ref="csvFileInput" @change="importCSV" accept=".csv" style="display: none;" />
+                    <el-button type="primary" plain size="small" @click="triggerFileInput" style="padding: 5px 8px;">
+                        <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                        Import
+                    </el-button>
+                    <el-button type="success" color="#10B981" size="small" @click="exportCSV" style="padding: 5px 8px;">
+                        <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l-5 5-5-5M12 3v12"/></svg>
+                        Export
+                    </el-button>
+                    <el-button type="danger" plain size="small" @click="clearAllData" title="Erase everything" style="padding: 5px 8px;">
+                        <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 4px;"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>
+                        Clear All
+                    </el-button>
+                </div>
+            </div>
+            
+            <el-row :gutter="12" style="margin-bottom: 30px;">
+                <el-col :span="8"><div style="text-align:center; padding: 16px; background: #F3F4F6; border-radius: 8px;"><div style="font-size: 26px; font-weight: 700;">{{ monthlyStats.total }}</div><div style="font-size: 12px; margin-top: 4px; color: #6B7280;">Total</div></div></el-col>
+                <el-col :span="8"><div style="text-align:center; padding: 16px; background: #ECFDF5; border-radius: 8px; color: #10B981"><div style="font-size: 26px; font-weight: 700;">{{ monthlyStats.completed }}</div><div style="font-size: 12px; margin-top: 4px;">Completed</div></div></el-col>
+                <el-col :span="8"><div style="text-align:center; padding: 16px; background: #FEF2F2; border-radius: 8px; color: #EF4444"><div style="font-size: 26px; font-weight: 700;">{{ monthlyStats.delayed }}</div><div style="font-size: 12px; margin-top: 4px;">Delayed</div></div></el-col>
+            </el-row>
+            <div style="border-top: 1px solid #E5E7EB; padding-top: 24px;">
+                <h3 style="margin:0 0 16px 0; color: #111827; font-size: 15px;">Status Distribution</h3>
+                <div id="pie-chart" style="width: 100%; height: 260px;"></div>
+            </div>
+        </div>
+    </el-drawer>
+</div>
+
+<script>
+const {createApp,ref,computed,onMounted,nextTick,watch}=Vue;const {ElMessageBox,ElMessage}=ElementPlus;
+createApp({
+setup(){
+const tL=localStorage.getItem('v16_tasks');const tasks=ref(tL?JSON.parse(tL):[]);
+const dialogVisible=ref(false),drawerVisible=ref(false),calendarView=ref('dayGridMonth'),isEditMode=ref(false),isSidebarCollapsed=ref(false),groupByEpic=ref(false),quickJumpDate=ref(''),isBatchMode=ref(false),selectedIds=ref([]),searchQuery=ref(''),filterStatus=ref('all'),filterPriority=ref('all'),filterProduct=ref('all'),statMonth=ref(null),csvFileInput=ref(null);
+const epicIconsList=['💎','🚀','💡','🐛','🎯','🎨','📈','🔥','⚙️','📦'],form=ref({});let calendar=null,tooltipEl=null,pieChart=null;
+const statusMap={'pending':'Pending','processing':'Processing','completed':'Completed','delayed':'Delayed'};
+const getStatusColorHex=(s)=>({pending:'#A6B0C3',processing:'#3B82F6',completed:'#10B981',delayed:'#EF4444'}[s]||'#A6B0C3');
+const getPriorityColor=(p)=>({P0:'danger',P1:'warning',P2:'',P3:'info'}[p]||'');
+const calculateDays=(s,e)=>((!s||!e)?null:Math.round((new Date(e)-new Date(s))/86400000));
+const autoCalculateStatus=()=>{const t=new Date();t.setHours(0,0,0,0);tasks.value.forEach(x=>{if(x.status==='completed')return;let ns='pending';if(x.start&&x.end){const s=new Date(x.start),e=new Date(x.end);ns=t<s?'pending':(t>=e?'delayed':'processing');}x.status=ns;});};
+const renderEvents=()=>{if(calendar)calendar.refetchEvents();};
+const save=()=>{localStorage.setItem('v16_tasks',JSON.stringify(tasks.value));renderEvents();};
+const uniqueProducts=computed(()=>{const s=new Set();tasks.value.forEach(x=>{if(x.product&&x.product.trim())s.add(x.product.trim());});return Array.from(s);});
+const querySearchProducts=(q,cb)=>{const a=uniqueProducts.value.map(p=>({value:p}));cb(q?a.filter(p=>p.value.toLowerCase().includes(q.toLowerCase())):a);};
+const querySearchEpics=(q,cb)=>{const s=new Set(),a=[];tasks.value.forEach(x=>{if(x.epic&&x.epic.trim()&&!s.has(x.epic)){s.add(x.epic);a.push({value:x.epic,icon:x.epicIcon||'💎'});}});cb(q?a.filter(e=>e.value.toLowerCase().includes(q.toLowerCase())):a);};
+const handleEpicSelect=(i)=>{form.value.epicIcon=i.icon;form.value.epic=i.value;};
+watch(()=>form.value.epic,(n)=>{if(!n)return;const m=tasks.value.find(x=>x.epic===n&&x.epicIcon);if(m)form.value.epicIcon=m.epicIcon;});
+watch([()=>form.value.start,()=>form.value.end],([ns,ne])=>{if(ns&&ne){if(new Date(ne)<=new Date(ns)){const d=new Date(ns);d.setDate(d.getDate()+1);form.value.end=d.toISOString().split('T')[0];}form.value.actualDuration=calculateDays(form.value.start,form.value.end);}else form.value.actualDuration=null;});
+const handleQuickJump=(v)=>{if(v&&calendar){calendar.gotoDate(v);quickJumpDate.value='';ElMessage.success(`Jumped to ${v}`);}};
+const toggleBatchMode=()=>{isBatchMode.value=!isBatchMode.value;if(!isBatchMode.value)selectedIds.value=[];};
+const toggleSelect=(id)=>{const i=selectedIds.value.indexOf(id);i>-1?selectedIds.value.splice(i,1):selectedIds.value.push(id);};
+const selectAll=()=>{selectedIds.value=filteredTasks.value.map(x=>x.id);};
+const batchDelete=()=>{ElMessageBox.confirm(`Delete ${selectedIds.value.length} tasks?`,'Batch Delete',{type:'warning'}).then(()=>{tasks.value=tasks.value.filter(x=>!selectedIds.value.includes(x.id));selectedIds.value=[];isBatchMode.value=false;save();}).catch(()=>{});};
+const clearAllData=()=>{ElMessageBox.confirm('Erase ALL data?','Danger Zone',{type:'error'}).then(()=>{tasks.value=[];save();drawerVisible.value=false;}).catch(()=>{});};
+const handleCardClick=(x)=>{isBatchMode.value?toggleSelect(x.id):openTaskDetail(x);};
+const getSortWeight=(x)=>{if(!x.start)return 1;if(x.status==='delayed')return 2;if(x.status==='processing')return 3;if(x.status==='pending')return 4;if(x.status==='completed')return 5;return 99;};
+const filteredTasks=computed(()=>{return tasks.value.filter(x=>{const k=searchQuery.value.toLowerCase();if(!x.name.toLowerCase().includes(k)&&!(x.epic&&x.epic.toLowerCase().includes(k))&&!(x.remark&&x.remark.toLowerCase().includes(k)))return false;let mS=filterStatus.value==='all'||(filterStatus.value==='unscheduled'?!x.start:(filterStatus.value==='scheduled'?!!x.start:x.status===filterStatus.value));if(!mS)return false;if(filterPriority.value!=='all'&&x.priority!==filterPriority.value)return false;if(filterProduct.value!=='all'&&x.product!==filterProduct.value)return false;return true;}).sort((a,b)=>getSortWeight(a)-getSortWeight(b));});
+const monthlyTasks=computed(()=>{if(!statMonth.value)return tasks.value.filter(x=>x.start);const y=statMonth.value.getFullYear(),m=statMonth.value.getMonth();return tasks.value.filter(x=>x.start&&new Date(x.start).getFullYear()===y&&new Date(x.start).getMonth()===m);});
+const monthlyStats=computed(()=>({total:monthlyTasks.value.length,pending:monthlyTasks.value.filter(x=>x.status==='pending').length,processing:monthlyTasks.value.filter(x=>x.status==='processing').length,completed:monthlyTasks.value.filter(x=>x.status==='completed').length,delayed:monthlyTasks.value.filter(x=>x.status==='delayed').length}));
+const openCreateForm=()=>{isEditMode.value=false;form.value={id:'T_'+Date.now(),name:'',epic:'',product:'',epicIcon:'💎',owner:'June',duration:1,actualDuration:null,priority:'P2',remark:'',status:'pending',start:null,end:null};dialogVisible.value=true;};
+const openTaskDetail=(x)=>{isEditMode.value=true;form.value=JSON.parse(JSON.stringify(x));dialogVisible.value=true;};
+const saveTask=()=>{if(!form.value.name)return ElMessage.warning('Task name cannot be empty');if(form.value.start&&!form.value.end){const d=new Date(form.value.start);d.setDate(d.getDate()+(form.value.actualDuration||form.value.duration||1));form.value.end=d.toISOString().split('T')[0];}if(form.value.start&&form.value.end)form.value.actualDuration=calculateDays(form.value.start,form.value.end);if(isEditMode.value){const i=tasks.value.findIndex(x=>x.id===form.value.id);tasks.value[i]={...form.value};}else{tasks.value.push({...form.value});}dialogVisible.value=false;autoCalculateStatus();save();};
+const markAs=(id,st)=>{const x=tasks.value.find(x=>x.id===id);x.status=st;form.value.status=st;save();if(st!=='completed'){autoCalculateStatus();save();}};
+const unassignTask=(id)=>{const x=tasks.value.find(x=>x.id===id);x.start=x.end=x.actualDuration=form.value.start=form.value.end=form.value.actualDuration=null;x.status=form.value.status='pending';save();ElMessage.success('Task unscheduled');};
+const deleteTask=(id)=>{ElMessageBox.confirm('Delete this task?','Warning',{type:'error'}).then(()=>{tasks.value=tasks.value.filter(x=>x.id!==id);dialogVisible.value=false;save();}).catch(()=>{});};
+const processDragEvent=(i,ext)=>{const x=tasks.value.find(t=>t.id===i.event.id);if(!x)return;x.start=i.event.startStr;if(!i.event.endStr){const d=new Date(x.start);d.setDate(d.getDate()+(x.actualDuration||x.duration||1));x.end=d.toISOString().split('T')[0];}else x.end=i.event.endStr;x.actualDuration=calculateDays(x.start,x.end);if(ext)i.event.remove();autoCalculateStatus();save();};
+const initCalendar=()=>{tooltipEl=document.getElementById('fc-tooltip');new FullCalendar.Draggable(document.getElementById('external-events'),{itemSelector:'.drag-item',eventData:(el)=>JSON.parse(el.dataset.event)});
+calendar=new FullCalendar.Calendar(document.getElementById('calendar'),{initialView:'dayGridMonth',locale:'en',editable:true,droppable:true,headerToolbar:{left:'prev,next today',center:'title',right:''},views:{yearTimeline:{type:'timeline',duration:{years:1},slotDuration:{months:1},slotLabelFormat:{month:'short'}}},
+events:(fI,sc)=>{if(groupByEpic.value){const em={};tasks.value.filter(x=>x.start).forEach(x=>{const en=x.epic?.trim()||'Uncategorized',ei=x.epicIcon||'💎';if(!em[en])em[en]={t:[],s:x.start,e:x.end,i:ei};em[en].t.push(x);if(new Date(x.start)<new Date(em[en].s))em[en].s=x.start;if(new Date(x.end)>new Date(em[en].e))em[en].e=x.end;});
+sc(Object.keys(em).map(en=>{const e=em[en],ac=e.t.every(x=>x.status==='completed'),ad=e.t.some(x=>x.status==='delayed'),st=ad?'delayed':(ac?'completed':'processing');return{id:'e_'+en,title:`${e.i} ${en} (${e.t.length})`,start:e.s,end:e.e,backgroundColor:getStatusColorHex(st),borderColor:getStatusColorHex(st),textColor:'#FFFFFF',editable:false,extendedProps:{isEpic:true,taskCount:e.t.length,originalName:en,icon:e.i}};}));}else{
+sc(tasks.value.filter(x=>x.start).map(x=>({id:x.id,title:x.name,start:x.start,end:x.end,backgroundColor:getStatusColorHex(x.status),borderColor:getStatusColorHex(x.status),textColor:'#FFFFFF',editable:true,extendedProps:{isEpic:false,remark:x.remark,priority:x.priority,duration:x.duration,actualDuration:x.actualDuration,epic:x.epic,epicIcon:x.epicIcon||'💎',product:x.product}})));}},
+eventReceive:(i)=>{processDragEvent(i,true);},eventChange:(i)=>{processDragEvent(i,false);},eventClick:(i)=>{if(i.event.extendedProps.isEpic)return;const x=tasks.value.find(t=>t.id===i.event.id);if(x)openTaskDetail(x);},
+eventMouseEnter:(i)=>{const p=i.event.extendedProps;let hc='';if(p.isEpic){hc=`<div style="border-bottom:1px solid rgba(255,255,255,0.15);padding-bottom:6px;margin-bottom:6px;"><strong style="font-size:13px;">${p.icon} Epic: ${p.originalName}</strong></div><div style="color:#9CA3AF;font-size:11px;">Contains ${p.taskCount} tasks (${formatShortDate(i.event.startStr)} - ${formatShortDate(i.event.endStr)})</div>`;}else{
+const rS=p.remark?`<div style="color:#E5E7EB;margin-top:6px;white-space:pre-wrap;">${p.remark}</div>`:'';const eS=p.epic?`<span style="background:rgba(255,255,255,0.15);padding:2px 5px;border-radius:4px;font-size:10px;margin-left:6px;display:inline-block;">${p.epicIcon} ${p.epic}</span>`:'';const pS=p.product?`<span style="background:rgba(59,130,246,0.15);color:#93C5FD;padding:2px 5px;border-radius:4px;font-size:10px;margin-left:4px;display:inline-block;">📦 ${p.product}</span>`:'';
+hc=`<div style="border-bottom:1px solid rgba(255,255,255,0.15);padding-bottom:6px;margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;gap:4px;"><span style="color:#FCA5A5;font-weight:700;font-size:11px;">[${p.priority}]</span><strong style="font-size:13px;">${i.event.title}</strong>${eS}${pS}</div><div style="color:#9CA3AF;font-size:11px;">Est: ${p.duration}d <span style="margin:0 4px">|</span> <span style="color:#60A5FA;font-weight:600;">Act: ${p.actualDuration}d</span></div>${rS}`;}
+tooltipEl.innerHTML=hc;tooltipEl.style.display='block';const rect=tooltipEl.getBoundingClientRect();let x=i.jsEvent.clientX+15,y=i.jsEvent.clientY+15;if(x+rect.width>window.innerWidth)x=i.jsEvent.clientX-rect.width-15;if(y+rect.height>window.innerHeight)y=i.jsEvent.clientY-rect.height-15;if(y<0)y=15;tooltipEl.style.left=x+'px';tooltipEl.style.top=y+'px';},eventMouseLeave:()=>{tooltipEl.style.display='none';}});calendar.render();autoCalculateStatus();save();};
+const switchCalendarView=(v)=>{calendar.changeView(v);};
+const exportCSV=()=>{let c="data:text/csv;charset=utf-8,\uFEFFTask ID,Task Name,Epic,Priority,Start Date,End Date,Est. Days,Act. Days,Status,Remarks,Assignee,Epic Icon,Product\r\n";tasks.value.forEach(x=>{const e=(s)=>`"${(s||'').replace(/"/g,'""').replace(/\n/g,' ')}"`;c+=`${x.id},${e(x.name)},${e(x.epic)},${x.priority},${x.start||'Unscheduled'},${x.end||x.start||'Unscheduled'},${x.duration},${x.actualDuration||x.duration},${statusMap[x.status]},${e(x.remark)},${x.owner},${x.epicIcon||'💎'},${e(x.product)}\r\n`;});
+const l=document.createElement("a");l.setAttribute("href",encodeURI(c));l.setAttribute("download",`Tasks_Report_${new Date().toISOString().split('T')[0]}.csv`);document.body.appendChild(l);l.click();document.body.removeChild(l);ElMessage.success('CSV Exported Successfully');};
+const triggerFileInput=()=>{if(csvFileInput.value)csvFileInput.value.click();};
+const parseDateString=(s)=>{if(!s||s.toLowerCase()==='unscheduled')return null;const d=new Date(s.replace(/\//g,'-'));if(isNaN(d.getTime()))return null;return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const importCSV=(e)=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=(e)=>{const txt=e.target.result;const ls=txt.split(/\r?\n/).filter(x=>x.trim());if(ls.length<=1)return ElMessage.warning('Empty or invalid CSV.');let c=0;for(let i=1;i<ls.length;i++){const row=ls[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(x=>x.replace(/^"|"$/g,'').trim());if(row.length<2)continue;const id=row[0]||('T_'+Date.now()+i),idx=tasks.value.findIndex(x=>x.id===id),sP=parseDateString(row[4]),eP=parseDateString(row[5]);let iS='pending';if(row[8]&&row[8].trim().toLowerCase()==='completed')iS='completed';const iD=parseInt(row[6])||1;let iA=parseInt(row[7]);if(isNaN(iA))iA=(sP&&eP)?calculateDays(sP,eP):null;
+const nt={id,name:row[1]||'Imported',epic:row[2]||'',priority:row[3]||'P2',start:sP,end:eP,duration:iD,actualDuration:iA,status:iS,remark:row[9]||'',owner:row[10]||'June',epicIcon:row[11]||'💎',product:row[12]||''};if(idx>-1){if(tasks.value[idx].status==='completed'||nt.status==='completed')nt.status='completed';tasks.value[idx]=nt;}else tasks.value.push(nt);c++;}autoCalculateStatus();save();ElMessage.success(`Imported ${c} tasks.`);};r.readAsText(f);e.target.value='';};
+const renderEcharts=()=>{if(!pieChart)pieChart=echarts.init(document.getElementById('pie-chart'));pieChart.setOption({tooltip:{trigger:'item',backgroundColor:'rgba(255,255,255,0.9)',borderColor:'#E5E7EB',textStyle:{color:'#374151'}},legend:{top:'bottom'},color:['#A6B0C3','#3B82F6','#10B981','#EF4444'],series:[{type:'pie',radius:['40%','70%'],avoidLabelOverlap:false,itemStyle:{borderRadius:6,borderColor:'#fff',borderWidth:2},label:{show:false,position:'center'},emphasis:{label:{show:true,fontSize:16,fontWeight:'bold'}},labelLine:{show:false},data:[{value:monthlyStats.value.pending,name:'Pending'},{value:monthlyStats.value.processing,name:'Processing'},{value:monthlyStats.value.completed,name:'Completed'},{value:monthlyStats.value.delayed,name:'Delayed'}]}]});};
+watch([drawerVisible,statMonth],()=>{if(drawerVisible.value)nextTick(()=>renderEcharts());});const formatShortDate=(s)=>{if(!s)return'';const p=s.split('-');return`${parseInt(p[1])}/${parseInt(p[2])}`;};watch(isSidebarCollapsed,()=>{if(calendar)setTimeout(()=>{calendar.updateSize();},300);});onMounted(()=>{initCalendar();});
+return{tasks,filteredTasks,dialogVisible,drawerVisible,calendarView,isEditMode,isSidebarCollapsed,groupByEpic,renderEvents,quickJumpDate,handleQuickJump,epicIconsList,querySearchEpics,handleEpicSelect,isBatchMode,selectedIds,toggleBatchMode,toggleSelect,selectAll,batchDelete,clearAllData,handleCardClick,searchQuery,filterStatus,filterPriority,filterProduct,uniqueProducts,querySearchProducts,statMonth,monthlyStats,form,statusMap,csvFileInput,triggerFileInput,importCSV,openCreateForm,openTaskDetail,saveTask,markAs,unassignTask,deleteTask,switchCalendarView,exportCSV,getPriorityColor,getStatusColorHex,formatShortDate};
+}}).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>
